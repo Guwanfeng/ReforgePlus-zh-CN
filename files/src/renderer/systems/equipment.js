@@ -8,10 +8,18 @@ const MAIN_BASES={weapon:{attack:"force",speed:"haste",critMult:"precision"},jew
 const mainBaseOf=(item,stat)=>Object.hasOwn(MAIN_BASES[item.slot],stat)?MAIN_BASES[item.slot][stat]:null;
 export const reforgeRollCeiling=(item,index,stat)=>EQUIPMENT_STATS[stat].amount*EQUIPMENT_QUALITY_FACTORS[6]*(index===REFORGE_MAIN?EQUIPMENT_BASES[mainBaseOf(item,stat)]?.scale||1:1);
 /* Types a slot can hold: a main affix must have a matching base, the others never repeat a type. */
-export const reforgeStats=(item,trait,index)=>applicableEquipmentStats(item.slot,trait).filter(stat=>index===REFORGE_MAIN?mainBaseOf(item,stat):!item.affixes.some((other,n)=>n!==index&&other.stat===stat));
+/* Base stats never repeat on one item: a stat is blocked when another affix (or the main roll) already has it; keeping the slot's own stat (value-only reroll) is always allowed. */
+const reforgeStatConflict=(item,index,stat)=>{
+  const own=index===REFORGE_MAIN?item.baseRoll?.stat:item.affixes?.[index]?.stat;
+  if(stat===own)return false;
+  if(index===REFORGE_MAIN)return item.affixes.some(other=>other.stat===stat);
+  return item.baseRoll?.stat===stat||item.affixes.some((other,n)=>n!==index&&other.stat===stat);
+};
+export const reforgeStats=(item,trait,index)=>applicableEquipmentStats(item.slot,trait).filter(stat=>(index===REFORGE_MAIN?Boolean(mainBaseOf(item,stat)):true)&&!reforgeStatConflict(item,index,stat));
 const validReforgeRoll=(item,index,roll)=>{
   if(!Number.isInteger(index)||index<REFORGE_MAIN||index>=item.affixes.length||!reforgeRollAt(item,index)||!roll||!EQUIPMENT_STATS[roll.stat]||!Number.isFinite(roll.value))return false;
-  if(index===REFORGE_MAIN?!mainBaseOf(item,roll.stat):item.affixes.some((other,n)=>n!==index&&other.stat===roll.stat))return false;
+  if(index===REFORGE_MAIN?!mainBaseOf(item,roll.stat):false)return false;
+  if(reforgeStatConflict(item,index,roll.stat))return false;
   const maximum=reforgeRollCeiling(item,index,roll.stat);
   return roll.value>=round(maximum*.6)&&roll.value<=round(maximum);
 };
@@ -119,10 +127,11 @@ const baseMaxPlan = (item, unit) => {
   const current = item.baseRoll?.stat;
   const baseStat = bases.includes(current) ? current : bases.includes("attack") ? "attack" : bases[0];
   const count = Math.max(...EQUIPMENT_AFFIX_COUNTS);
-  const affixStats = stats.filter(stat => stat !== baseStat);
+  /* Four different base stats: the main stat first, then the remaining stats once each (a trait jewel only has three stats in total). */
+  const affixStats = [];
   for (const stat of stats) {
     if (affixStats.length >= count) break;
-    if (!affixStats.includes(stat)) affixStats.push(stat);
+    if (stat !== baseStat && !affixStats.includes(stat)) affixStats.push(stat);
   }
   return {
     base: {stat: baseStat, value: round(reforgeRollCeiling(item, REFORGE_MAIN, baseStat))},
