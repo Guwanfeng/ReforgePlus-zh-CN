@@ -144,7 +144,7 @@ const quickReasonText = reason => ({
   exhausted: "该装备可用的特殊效果不足 4 条"
 }[reason] || "当前无法使用");
 
-function quickReforgeCard({ equipment, unit, item, number, onMaxBase, onMaxSpecials, onMaxAll }) {
+function quickReforgeCard({ equipment, unit, item, number, score, onMaxBase, onMaxSpecials, onMaxAll }) {
   const box = node("div", "rp-quick");
   const head = node("div", "eq-reforge-card-heading rp-quick-head"), emblem = node("span", "eq-reforge-emblem");
   emblem.append(glyph("crystal"));
@@ -152,12 +152,12 @@ function quickReforgeCard({ equipment, unit, item, number, onMaxBase, onMaxSpeci
   box.append(head);
   const grid = node("div", "rp-quick-grid");
   const entries = [
-    { label: "基础属性全满", cost: BASE_MAX_COST, focus: "reforge-quick-base", status: baseMaxStatus(equipment, unit, item), action: onMaxBase,
-      hint: "4 条基础词条全部刷满且互不重复（武器与无特性宝石：攻击力、攻速、暴击率、暴击伤害；能力宝石：其能力词条）；不足 3 条词缀时自动补齐，重复词条会被替换。" },
-    { label: "特殊属性全开", cost: SPECIAL_MAX_COST, focus: "reforge-quick-special", status: specialMaxStatus(equipment, unit, item), action: onMaxSpecials,
-      hint: "特殊效果补齐到 4 条（专属能力占 1 条），按全队伤害提升最大来挑选（通常会选「扩展」等），并全部取满值。" },
-    { label: "一键全满", cost: PERFECT_MAX_COST, focus: "reforge-quick-all", status: perfectReforgeStatus(equipment, unit, item), action: onMaxAll,
-      hint: "基础属性全满 + 特殊属性全开（按全队伤害最优挑选），一起执行。" }
+    { label: "基础属性全满", cost: BASE_MAX_COST, focus: "reforge-quick-base", status: baseMaxStatus(equipment, unit, item, { score: score }), action: onMaxBase,
+      hint: "4 条基础词条全部刷满，并按全队伤害最优挑选词条组合——基础词条可以重复（例如 4 条攻击力），哪个组合伤害高就选哪个；武器与无特性宝石可选攻击力、攻速、暴击率、暴击伤害，能力宝石为其能力词条。" },
+    { label: "特殊属性全开", cost: SPECIAL_MAX_COST, focus: "reforge-quick-special", status: specialMaxStatus(equipment, unit, item, { score: score }), action: onMaxSpecials,
+      hint: "特殊效果开满 4 条（专属能力占 1 条）并全部取满值，按全队伤害提升最大挑选组合（特殊效果不可重复，同一件装备每种最多 1 条）；如果现有组合不是最优会被替换成更优的组合。" },
+    { label: "一键全满", cost: PERFECT_MAX_COST, focus: "reforge-quick-all", status: perfectReforgeStatus(equipment, unit, item, { score: score }), action: onMaxAll,
+      hint: "基础属性按伤害最优刷满（允许重复，例如 4 条攻击力）+ 特殊属性按全队伤害最优开满 4 条，一起执行。" }
   ];
   for (const entry of entries) {
     const btn = button("", entry.focus, entry.action);
@@ -174,7 +174,7 @@ function quickReforgeCard({ equipment, unit, item, number, onMaxBase, onMaxSpeci
   return box;
 }
 
-export function createEquipmentReforgePanel({ equipment, unit, item, t, locale, room, format: tools, selectedIndex = null, specialKey = null, onClose, onSelect, onRoll, onResolve, onSpecial, onSpecialSelect, onProtect, onMaxBase, onMaxSpecials, onMaxAll }) {
+export function createEquipmentReforgePanel({ equipment, unit, item, t, locale, room, format: tools, selectedIndex = null, specialKey = null, score = null, onClose, onSelect, onRoll, onResolve, onSpecial, onSpecialSelect, onProtect, onMaxBase, onMaxSpecials, onMaxAll }) {
   const panel = node("section", "eq-reforge");
   const stock = equipmentReforgeCrystals(equipment), number = n => equipmentNumber(n, locale);
   const waiting = item.reforge?.pending ? item.reforge : null, waitingSpecial = waiting?.special !== undefined && waiting !== null;
@@ -188,7 +188,7 @@ export function createEquipmentReforgePanel({ equipment, unit, item, t, locale, 
   heading.append(title, node("span", "", t("reforge.stock", { count: number(stock) })), close);
   if (waiting) heading.title = t("reforge.pending");
   safe.append(cardHeading(t("reforge.safe.title"), 1, "safe", t, number), node("strong", "eq-reforge-assurance", t("reforge.safe.assurance")), node("p", "eq-reforge-safe-hint", t("reforge.safe.keep")), body);
-  panel.append(heading, quickReforgeCard({ equipment, unit, item, number, onMaxBase, onMaxSpecials, onMaxAll }), safe);
+  panel.append(heading, quickReforgeCard({ equipment, unit, item, number, score: score, onMaxBase, onMaxSpecials, onMaxAll }), safe);
 
   const affixView = (index, roll) => {
     const base = index === REFORGE_MAIN, format = value => equipmentBonusValue(roll.stat, value, locale);

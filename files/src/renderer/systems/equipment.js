@@ -8,18 +8,10 @@ const MAIN_BASES={weapon:{attack:"force",speed:"haste",critMult:"precision"},jew
 const mainBaseOf=(item,stat)=>Object.hasOwn(MAIN_BASES[item.slot],stat)?MAIN_BASES[item.slot][stat]:null;
 export const reforgeRollCeiling=(item,index,stat)=>EQUIPMENT_STATS[stat].amount*EQUIPMENT_QUALITY_FACTORS[6]*(index===REFORGE_MAIN?EQUIPMENT_BASES[mainBaseOf(item,stat)]?.scale||1:1);
 /* Types a slot can hold: a main affix must have a matching base, the others never repeat a type. */
-/* Base stats never repeat on one item: a stat is blocked when another affix (or the main roll) already has it; keeping the slot's own stat (value-only reroll) is always allowed. */
-const reforgeStatConflict=(item,index,stat)=>{
-  const own=index===REFORGE_MAIN?item.baseRoll?.stat:item.affixes?.[index]?.stat;
-  if(stat===own)return false;
-  if(index===REFORGE_MAIN)return item.affixes.some(other=>other.stat===stat);
-  return item.baseRoll?.stat===stat||item.affixes.some((other,n)=>n!==index&&other.stat===stat);
-};
-export const reforgeStats=(item,trait,index)=>applicableEquipmentStats(item.slot,trait).filter(stat=>(index===REFORGE_MAIN?Boolean(mainBaseOf(item,stat)):true)&&!reforgeStatConflict(item,index,stat));
+export const reforgeStats=(item,trait,index)=>applicableEquipmentStats(item.slot,trait).filter(stat=>index===REFORGE_MAIN?mainBaseOf(item,stat):!item.affixes.some((other,n)=>n!==index&&other.stat===stat));
 const validReforgeRoll=(item,index,roll)=>{
   if(!Number.isInteger(index)||index<REFORGE_MAIN||index>=item.affixes.length||!reforgeRollAt(item,index)||!roll||!EQUIPMENT_STATS[roll.stat]||!Number.isFinite(roll.value))return false;
-  if(index===REFORGE_MAIN?!mainBaseOf(item,roll.stat):false)return false;
-  if(reforgeStatConflict(item,index,roll.stat))return false;
+  if(index===REFORGE_MAIN?!mainBaseOf(item,roll.stat):item.affixes.some((other,n)=>n!==index&&other.stat===roll.stat))return false;
   const maximum=reforgeRollCeiling(item,index,roll.stat);
   return roll.value>=round(maximum*.6)&&roll.value<=round(maximum);
 };
@@ -119,25 +111,59 @@ export const buyDestructionProtection=(state,unit,itemId)=>{
 export const BASE_MAX_COST = 50;
 export const SPECIAL_MAX_COST = 50;
 export const PERFECT_MAX_COST = 100;
-/* The four base stats maxed in place: main affix keeps its stat when legal, then the other three stats. */
-const baseMaxPlan = (item, unit) => {
+/* Every multiset of `size` stats from `list` (repeats allowed), in a deterministic order. */
+const baseMaxAffixSets = (list, size) => {
+  const out = [];
+  const walk = (start, picked) => {
+    if (picked.length === size) { out.push(picked.slice()); return; }
+    for (let i = start; i < list.length; i++) { picked.push(list[i]); walk(i, picked); picked.pop(); }
+  };
+  walk(0, []);
+  return out;
+};
+const baseMaxMake = (item, baseStat, affixStats) => ({
+  base: {stat: baseStat, value: round(reforgeRollCeiling(item, REFORGE_MAIN, baseStat))},
+  baseType: mainBaseOf(item, baseStat),
+  affixes: affixStats.map(stat => ({stat: stat, value: round(reforgeRollCeiling(item, 0, stat))}))
+});
+/* The base stats maxed in place. Base stats stack, so repeats are legal and sometimes best (e.g. four attack rolls): with a score callback every main stat + affix multiset is tried and the highest damage wins; keeping the current stats wins ties. Without a score the current composition is maxed in place. */
+const baseMaxPlan = (item, unit, score) => {
   const stats = applicableEquipmentStats(item.slot, unit.trait);
   const bases = stats.filter(stat => mainBaseOf(item, stat));
   if (!stats.length || !bases.length) return null;
   const current = item.baseRoll?.stat;
   const baseStat = bases.includes(current) ? current : bases.includes("attack") ? "attack" : bases[0];
-  const count = Math.max(...EQUIPMENT_AFFIX_COUNTS);
-  /* Four different base stats: the main stat first, then the remaining stats once each (a trait jewel only has three stats in total). */
-  const affixStats = [];
-  for (const stat of stats) {
-    if (affixStats.length >= count) break;
-    if (stat !== baseStat && !affixStats.includes(stat)) affixStats.push(stat);
+  const cap = Math.max(...EQUIPMENT_AFFIX_COUNTS);
+  const count = Math.min(cap, Math.max(stats.length - 1, item.affixes?.length || 0));
+  const keepAffixes = [];
+  for (const roll of item.affixes || []) {
+    if (keepAffixes.length >= count) break;
+    if (stats.includes(roll?.stat)) keepAffixes.push(roll.stat);
   }
-  return {
-    base: {stat: baseStat, value: round(reforgeRollCeiling(item, REFORGE_MAIN, baseStat))},
-    baseType: mainBaseOf(item, baseStat),
-    affixes: affixStats.slice(0, count).map(stat => ({stat: stat, value: round(reforgeRollCeiling(item, 0, stat))}))
+  for (const stat of stats) {
+    if (keepAffixes.length >= count) break;
+    if (!keepAffixes.includes(stat)) keepAffixes.push(stat);
+  }
+  const keep = baseMaxMake(item, baseStat, keepAffixes);
+  if (typeof score !== "function") return keep;
+  const evaluate = plan => {
+    const trial = clone(item);
+    applyBaseMax(trial, plan);
+    const value = Number(score(trial));
+    return Number.isFinite(value) ? value : null;
   };
+  let best = keep, bestScore = evaluate(keep);
+  const orderedBases = [baseStat, ...bases.filter(stat => stat !== baseStat)];
+  for (const base of orderedBases) {
+    for (const affixStats of baseMaxAffixSets(stats, count)) {
+      if (base === baseStat && affixStats.join(",") === keepAffixes.join(",")) continue;
+      const plan = baseMaxMake(item, base, affixStats);
+      const value = evaluate(plan);
+      if (value === null) continue;
+      if (bestScore === null || value > bestScore + 1e-12) { bestScore = value; best = plan; }
+    }
+  }
+  return best;
 };
 const basePlanMatches = (item, plan) => {
   if (!plan || item.baseRoll?.stat !== plan.base.stat || Math.abs(Number(item.baseRoll?.value) - plan.base.value) > 1e-5) return false;
@@ -159,90 +185,132 @@ const specialMaxCombos = (list, size) => {
   for (let i = 0; i <= list.length - size; i++) for (const rest of specialMaxCombos(list.slice(i + 1), size - 1)) out.push([list[i], ...rest]);
   return out;
 };
-const specialMaxPlan = (item, unit, score, placement) => {
-  const existing = equipmentSpecialEffects(item), have = existing.map(effect => effect.id);
-  const signature = isSignatureItem(item), count = equipmentEffectCount(item);
-  /* Team-wide effects (extend / concentrate) go first so they win ties and lead the fallback order. */
-  const order = id => id === "extend" ? 0 : id === "concentrate" ? 1 : 2;
-  const candidates = applicableEquipmentSpecials(item.slot, unit.trait)
-    .filter(id => !have.includes(id) && !(item.slot === "jewel" && signature && signatureRefuses(unit.id, id)))
-    .sort((a, b) => order(a) - order(b));
-  const need = Math.max(0, EQUIPMENT_MAX_SPECIALS - count);
-  const valuesMax = existing.every(effect => Math.abs(Number(effect.value) - specialMaxValue(effect.id)) <= 1e-5) && (!signature || Number(item.signature) >= 1 - 1e-6);
-  const makePick = id => {
+const specialMaxEffects = (item, unit, ids, placement) => {
+  const existing = new Map(equipmentSpecialEffects(item).map(effect => [effect.id, effect]));
+  return ids.map(id => {
+    const had = existing.get(id);
+    if (had) return {id: id, parameters: {value: specialMaxValue(id), target: had.target ?? null}};
     const parameters = rollSpecialParameters(id, unit, 6, 1, () => 1);
     if (id === "extend" && placement?.extend) parameters.target = placement.extend;
     if (id === "concentrate" && placement?.concentrate) parameters.target = placement.concentrate;
     return {id: id, parameters: parameters};
-  };
-  let picked = candidates.slice(0, need);
-  if (typeof score === "function" && need > 0 && candidates.length > need) {
-    let best = -Infinity;
-    for (const combo of specialMaxCombos(candidates, need)) {
-      const trial = clone(item);
-      applySpecialMax(trial, {picks: combo.map(makePick)}, null);
-      const value = Number(score(trial));
-      if (Number.isFinite(value) && value > best + 1e-12) { best = value; picked = combo; }
+  });
+};
+/* Special effects never repeat (the game de-duplicates them by id), so with a score callback every distinct combination of the free slots is tried and the best team-damage set wins; the current set wins ties. Without a score the existing effects are kept and maxed, filling free slots in pool order. */
+const specialMaxPlan = (item, unit, score, placement) => {
+  const existing = equipmentSpecialEffects(item), have = existing.map(effect => effect.id);
+  const signature = isSignatureItem(item);
+  /* Team-wide effects (extend / concentrate) go first so they win ties and lead the fallback order. */
+  const order = id => id === "extend" ? 0 : id === "concentrate" ? 1 : 2;
+  const pool = applicableEquipmentSpecials(item.slot, unit.trait)
+    .filter(id => !(item.slot === "jewel" && signature && signatureRefuses(unit.id, id)));
+  const need = Math.max(0, EQUIPMENT_MAX_SPECIALS - (signature ? 1 : 0));
+  const valuesMax = existing.every(effect => Math.abs(Number(effect.value) - specialMaxValue(effect.id)) <= 1e-5) && (!signature || Number(item.signature) >= 1 - 1e-6);
+  const currentIds = have.slice(0, need);
+  const fillers = pool.filter(id => !currentIds.includes(id)).sort((a, b) => order(a) - order(b));
+  while (currentIds.length < need && fillers.length) currentIds.push(fillers.shift());
+  const canFill = pool.length >= need;
+  let bestIds = currentIds, bestEffects = specialMaxEffects(item, unit, bestIds, placement);
+  if (typeof score === "function" && canFill && pool.length > need) {
+    const trial = clone(item);
+    applySpecialMax(trial, {effects: bestEffects}, null);
+    const initial = Number(score(trial));
+    let bestScore = Number.isFinite(initial) ? initial : null;
+    const sortedPool = pool.slice().sort((a, b) => order(a) - order(b));
+    for (const combo of specialMaxCombos(sortedPool, need)) {
+      if (combo.length === bestIds.length && combo.every(id => bestIds.includes(id))) continue;
+      const effects = specialMaxEffects(item, unit, combo, placement);
+      const candidate = clone(item);
+      applySpecialMax(candidate, {effects: effects}, null);
+      const value = Number(score(candidate));
+      if (!Number.isFinite(value)) continue;
+      if (bestScore === null || value > bestScore + 1e-12) { bestScore = value; bestIds = combo.slice(); bestEffects = effects; }
     }
   }
+  const kept = new Set(bestIds);
   return {
-    picks: picked.map(makePick),
-    canFill: count + Math.min(need, candidates.length) >= EQUIPMENT_MAX_SPECIALS,
-    maxed: count >= EQUIPMENT_MAX_SPECIALS && valuesMax
+    effects: bestEffects,
+    picks: bestIds.filter(id => !have.includes(id)).map(id => ({id: id, parameters: bestEffects.find(effect => effect.id === id).parameters})),
+    replaced: have.filter(id => !kept.has(id)),
+    canFill: canFill,
+    maxed: have.length === bestIds.length && bestIds.every(id => have.includes(id)) && valuesMax
   };
 };
 const applySpecialMax = (item, plan, owner) => {
-  if (item.specialEffect) item.effectParameters = {value: specialMaxValue(item.specialEffect), target: item.effectParameters?.target ?? null};
-  if (item.secondSpecialEffect) item.secondEffectParameters = {value: specialMaxValue(item.secondSpecialEffect), target: item.secondEffectParameters?.target ?? null};
-  if (Array.isArray(item.extraSpecialEffects)) for (const effect of item.extraSpecialEffects) {
-    if (!effect || !Object.hasOwn(EQUIPMENT_SPECIALS, effect.id)) continue;
-    effect.value = specialMaxValue(effect.id);
-    effect.target ??= null;
+  if (Array.isArray(plan.effects)) {
+    const [first, second, ...rest] = plan.effects;
+    if (first) { item.specialEffect = first.id; item.effectParameters = {value: first.parameters.value, target: first.parameters.target ?? null}; }
+    else { item.specialEffect = null; item.effectParameters = null; }
+    if (second) { item.secondSpecialEffect = second.id; item.secondEffectParameters = {value: second.parameters.value, target: second.parameters.target ?? null}; }
+    else { item.secondSpecialEffect = null; item.secondEffectParameters = {}; }
+    item.extraSpecialEffects = rest.map(effect => ({id: effect.id, value: effect.parameters.value, target: effect.parameters.target ?? null}));
   }
   if (isSignatureItem(item)) item.signature = 1;
-  for (const pick of plan.picks) {
-    if (!item.specialEffect) { item.specialEffect = pick.id; item.effectParameters = pick.parameters; }
-    else if (!item.secondSpecialEffect) { item.secondSpecialEffect = pick.id; item.secondEffectParameters = pick.parameters; }
-    else (item.extraSpecialEffects ||= []).push({id: pick.id, ...pick.parameters});
-    if (owner && Array.isArray(owner.seenSpecials) && !owner.seenSpecials.includes(pick.id)) owner.seenSpecials.push(pick.id);
-  }
+  if (owner && Array.isArray(owner.seenSpecials)) for (const effect of plan.effects || []) if (!owner.seenSpecials.includes(effect.id)) owner.seenSpecials.push(effect.id);
   item.unread = false;
 };
-export const baseMaxStatus = (state, unit, item) => {
+/* Stable fingerprint of everything one-click reforge can change; used to tell whether a plan would alter the item. */
+const reforgeKey = item => JSON.stringify([
+  item.baseRoll?.stat, item.baseRoll?.value, item.baseType,
+  (item.affixes || []).map(roll => [roll?.stat, roll?.value]),
+  item.specialEffect, item.effectParameters?.value ?? null, item.effectParameters?.target ?? null,
+  item.secondSpecialEffect, item.secondEffectParameters?.value ?? null, item.secondEffectParameters?.target ?? null,
+  (item.extraSpecialEffects || []).map(effect => [effect?.id, effect?.value ?? null, effect?.target ?? null]),
+  isSignatureItem(item) ? Number(item.signature) : null
+]);
+const applyReforgePlan = (item, plan, owner) => { applyBaseMax(item, plan.base); applySpecialMax(item, plan.specials, owner); };
+/* Base stats and special effects influence each other's score, so the full reforge alternates both optimisations until the item stops changing. */
+const perfectReforgePlan = (item, unit, score, placement) => {
+  let base = baseMaxPlan(item, unit, score), specials = specialMaxPlan(item, unit, score, placement);
+  if (!base || typeof score !== "function") return {base: base, specials: specials};
+  const build = (basePlan, specialPlan) => { const trial = clone(item); applyReforgePlan(trial, {base: basePlan, specials: specialPlan}, null); return trial; };
+  for (let round = 0; round < 4; round++) {
+    const trial = build(base, specials);
+    const nextBase = baseMaxPlan(trial, unit, score), nextSpecials = specialMaxPlan(trial, unit, score, placement);
+    const stable = reforgeKey(build(nextBase, nextSpecials)) === reforgeKey(trial);
+    base = nextBase; specials = nextSpecials;
+    if (stable) break;
+  }
+  return {base: base, specials: specials};
+};
+export const baseMaxStatus = (state, unit, item, {score: score} = {}) => {
   const cost = BASE_MAX_COST;
   if (!(unit?.constellation > 0) || item?.ownerUnitId !== unit.id || !equipmentReforgeReward(item)) return {reason: "ineligible", cost: cost};
   if (item.reforge?.pending) return {reason: "pending", cost: cost};
-  const plan = baseMaxPlan(item, unit);
+  const plan = baseMaxPlan(item, unit, score);
   if (!plan) return {reason: "ineligible", cost: cost};
   if (basePlanMatches(item, plan)) return {reason: "maxed", cost: cost};
   return {reason: equipmentReforgeCrystals(state) < cost ? "empty" : null, cost: cost};
 };
-export const specialMaxStatus = (state, unit, item) => {
+export const specialMaxStatus = (state, unit, item, {score: score} = {}) => {
   const cost = SPECIAL_MAX_COST;
   if (!(unit?.constellation > 0) || item?.ownerUnitId !== unit.id || !equipmentReforgeReward(item)) return {reason: "ineligible", cost: cost};
   if (item.reforge?.pending) return {reason: "pending", cost: cost};
-  const plan = specialMaxPlan(item, unit);
+  const plan = specialMaxPlan(item, unit, score);
   if (!plan.canFill) return {reason: "exhausted", cost: cost};
   if (plan.maxed) return {reason: "maxed", cost: cost};
   return {reason: equipmentReforgeCrystals(state) < cost ? "empty" : null, cost: cost};
 };
-export const perfectReforgeStatus = (state, unit, item) => {
+export const perfectReforgeStatus = (state, unit, item, {score: score} = {}) => {
   const cost = PERFECT_MAX_COST;
   if (!(unit?.constellation > 0) || item?.ownerUnitId !== unit.id || !equipmentReforgeReward(item)) return {reason: "ineligible", cost: cost};
   if (item.reforge?.pending) return {reason: "pending", cost: cost};
-  const base = baseMaxPlan(item, unit), specials = specialMaxPlan(item, unit);
-  if (!base) return {reason: "ineligible", cost: cost};
-  if (!specials.canFill) return {reason: "exhausted", cost: cost};
-  if (basePlanMatches(item, base) && specials.maxed) return {reason: "maxed", cost: cost};
+  const plan = perfectReforgePlan(item, unit, score);
+  if (!plan.base) return {reason: "ineligible", cost: cost};
+  if (!plan.specials.canFill) return {reason: "exhausted", cost: cost};
+  const trial = clone(item);
+  applyReforgePlan(trial, plan, null);
+  if (reforgeKey(trial) === reforgeKey(item)) return {reason: "maxed", cost: cost};
   return {reason: equipmentReforgeCrystals(state) < cost ? "empty" : null, cost: cost};
 };
-export const maximizeBaseReforge = (state, unit, itemId) => {
+export const maximizeBaseReforge = (state, unit, itemId, {score: score} = {}) => {
   const item = unit && findEquipmentItem(state, unit.id, itemId);
-  const {reason: reason} = baseMaxStatus(state, unit, item);
+  const {reason: reason} = baseMaxStatus(state, unit, item, {score: score});
   if (reason) return {ok: false, reason: reason};
+  const plan = baseMaxPlan(item, unit, score);
   state.reforgeCrystals = equipmentReforgeCrystals(state) - BASE_MAX_COST;
-  applyBaseMax(item, baseMaxPlan(item, unit));
-  return {ok: true};
+  applyBaseMax(item, plan);
+  return {ok: true, base: [plan.base.stat, ...plan.affixes.map(roll => roll.stat)]};
 };
 export const maximizeSpecialReforge = (state, unit, itemId, {score: score, placement: placement} = {}) => {
   const item = unit && findEquipmentItem(state, unit.id, itemId);
@@ -251,17 +319,22 @@ export const maximizeSpecialReforge = (state, unit, itemId, {score: score, place
   state.reforgeCrystals = equipmentReforgeCrystals(state) - SPECIAL_MAX_COST;
   const plan = specialMaxPlan(item, unit, score, placement);
   applySpecialMax(item, plan, state.byUnit[unit.id]);
-  return {ok: true, picks: plan.picks.map(pick => pick.id)};
+  return {ok: true, picks: plan.picks.map(pick => pick.id), replaced: plan.replaced};
 };
 export const perfectEquipmentReforge = (state, unit, itemId, {score: score, placement: placement} = {}) => {
   const item = unit && findEquipmentItem(state, unit.id, itemId);
-  const {reason: reason} = perfectReforgeStatus(state, unit, item);
+  const {reason: reason} = perfectReforgeStatus(state, unit, item, {score: score});
   if (reason) return {ok: false, reason: reason};
+  const plan = perfectReforgePlan(item, unit, score, placement);
+  const before = new Set(equipmentSpecialEffects(item).map(effect => effect.id));
+  const afterIds = plan.specials.effects.map(effect => effect.id);
   state.reforgeCrystals = equipmentReforgeCrystals(state) - PERFECT_MAX_COST;
-  const base = baseMaxPlan(item, unit);
-  applyBaseMax(item, base);
-  const plan = specialMaxPlan(item, unit, score, placement);
-  applySpecialMax(item, plan, state.byUnit[unit.id]);
-  return {ok: true, picks: plan.picks.map(pick => pick.id)};
+  applyReforgePlan(item, plan, state.byUnit[unit.id]);
+  return {
+    ok: true,
+    picks: afterIds.filter(id => !before.has(id)),
+    replaced: [...before].filter(id => !afterIds.includes(id)),
+    base: [plan.base.base.stat, ...plan.base.affixes.map(roll => roll.stat)]
+  };
 };
 export const equipmentSpecialReforgeStatus=(state,unit,item)=>{if(!(unit?.constellation>0)||item?.ownerUnitId!==unit.id||!equipmentReforgeReward(item))return{reason:"ineligible",candidates:[]};const known=new Set(equipmentSpecialEffects(item).map(effect=>effect.id));const candidates=applicableEquipmentSpecials(item.slot,unit.trait).filter(id=>!known.has(id)&&!(item.slot==="jewel"&&isSignatureItem(item)&&signatureRefuses(unit.id,id)));const taken=equipmentEffectCount(item),chance=[.5,.5,.3,.1][taken]??0;const q7=isQ7(item),shielded=!q7&&item.destructionProtection===true,safe=q7||shielded,cost=q7?Q7.specialCost:EQUIPMENT_SPECIAL_REFORGE_COST;const reason=item.locked&&!safe?"locked":item.reforge?.pending?"pending":!candidates.length?"exhausted":!chance?"exhausted":equipmentReforgeCrystals(state)<cost?"empty":null;return{reason:reason,candidates:candidates,chance:chance,nextCount:taken+1,cost:cost,safe:safe,shielded:shielded}};export const reforgeEquipmentSpecial=(state,unit,itemId,{random:random=Math.random}={})=>{const item=unit&&findEquipmentItem(state,unit.id,itemId);const{reason:reason,candidates:candidates,chance:chance,cost:cost,safe:safe}=equipmentSpecialReforgeStatus(state,unit,item);if(reason)return{ok:false,reason:reason};const owner=state.byUnit[unit.id],equipped=owner.equipped[item.slot]===itemId;state.reforgeCrystals=equipmentReforgeCrystals(state)-cost;delete item.destructionProtection;if(random()>=chance+.1){if(safe)return{ok:true,destroyed:false,failed:true,equipped:equipped};owner.items=owner.items.filter(entry=>entry.instanceId!==itemId);owner.inbox=owner.inbox.filter(entry=>entry.instanceId!==itemId);for(const selection of[owner.equipped,owner.pending,...owner.sets||[]]){if(selection)for(const slot of EQUIPMENT_SLOTS)if(selection[slot]===itemId)selection[slot]=null}drainEquipmentInbox(state,unit.id);return{ok:true,destroyed:true,equipped:equipped}}const id=pick(candidates,random),parameters=rollSpecialParameters(id,unit,6,1,random);if(!item.specialEffect){item.specialEffect=id;item.effectParameters=parameters}else if(!item.secondSpecialEffect){item.secondSpecialEffect=id;item.secondEffectParameters=parameters}else(item.extraSpecialEffects||=[]).push({id:id,...parameters});if(!owner.seenSpecials.includes(id))owner.seenSpecials.push(id);item.unread=false;return{ok:true,destroyed:false,equipped:equipped,effect:{id:id,...parameters}}};export const q7Status=(state,unit,itemId)=>{const item=unit&&findEquipmentItem(state.equipment,unit.id,itemId),stock=equipmentReforgeCrystals(state.equipment);const left=Q7.sure-q7Fails(item);const reason=!isQ7Open(state)?"closed":isQ7(item)?"done":!(unit?.constellation>0)||!equipmentReforgeReward(item)?"ineligible":stock<Q7.cost?"empty":null;return{item:item,stock:stock,fails:q7Fails(item),left:left,reason:reason}};export function firstQ7Candidate(state,rankOf=()=>0){let best=null,score=[];for(const[id,owner]of Object.entries(state.equipment?.byUnit||{})){if(!(state.units?.[id]?.constellation>0))continue;const worn=Object.values(owner.equipped||{}),rank=Number(rankOf(id))||0;for(const item of owner.items){if(isQ7(item)||!equipmentReforgeReward(item))continue;const next=[(worn.includes(item.instanceId)?2:0)+(isSignatureItem(item)?1:0),-rank,item.slot==="weapon"?1:0];const at=next.findIndex((value,i)=>value!==score[i]);if(!best||at>=0&&next[at]>score[at]){best={unitId:id,itemId:item.instanceId};score=next}}}return best}export const challengeQ7=(state,unit,itemId,{random:random=Math.random}={})=>{const{item:item,reason:reason,left:left}=q7Status(state,unit,itemId);if(reason)return{ok:false,reason:reason};state.equipment.reforgeCrystals=equipmentReforgeCrystals(state.equipment)-Q7.cost;item.unread=false;const equipped=state.equipment.byUnit[String(unit.id)]?.equipped?.[item.slot]===itemId;if(left>1&&random()>=Q7.chance){item.q7Fails=q7Fails(item)+1;return{ok:true,success:false,fails:item.q7Fails,equipped:equipped}}delete item.q7Fails;item.q7=true;return{ok:true,success:true,fails:0,equipped:equipped}};
