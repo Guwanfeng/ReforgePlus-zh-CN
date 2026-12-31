@@ -28,6 +28,17 @@
 - 手动重抽基础词条同样允许重复（与原版 Mod 一致）；用「基础属性全满」可以随时把现有组合改成伤害最优并全部刷满。
 - 一键重铸完成后，提示条会列出本次新追加的特殊效果名称。
 
+### 装备界面批量按钮（v1.5.0 新增）
+
+装备界面（点「装备」/ Armory 打开）顶栏多了两个按钮：
+
+- **终局一键全满**：遍历所有已拥有角色的武器与宝石，对**当前最可能成为终局装备的那一件**执行「一键全满」（100 结晶/件），不会把结晶花在背包里其他过渡件上。
+  - **有专属但还没刷到专属时先跳过**：有些角色的 Q6 装备分「有专属」与「无专属」两种；如果该角色这个部位存在专属版本、但目前只刷到了无专属 Q6，会跳过该部位不重铸（提示条会统计跳过的部位数），等刷到专属后再点一次即可，避免重铸了无专属、之后拿到专属却因为一键装备只穿专属而浪费结晶。Q7（已突破）装备不受此限制，始终算终局候选。
+  - 每个角色每个部位只处理排名最高的那一件（专属优先 / Q7 优先 / 分数高者优先，与「推荐装备」同一套排序）。
+  - 已全满的装备不扣结晶；有「待选择的重铸结果」的装备会被跳过；该装备可用特殊效果不足 4 条（例如无特性宝石）也会被跳过。
+  - 第一次点击会显示将重铸多少件、最多消耗多少结晶，**再点一次确认**；重铸完成后提示条会汇总：已全满件数 / 消耗结晶 / 已满 / 待处理 / 特效不足 / 跳过的无专属部位 / 结晶不足剩余件数。
+- **一键登天顶**：按当前天顶之露余额，把所有符合条件的角色依次登上天顶——对应档位已开放（先 C 满 10 人开 UC，以此类推）、角色已拥有且该档位天顶之露 > 0，就会逐个消耗露水登顶，直到露水用完或没有可登的角色。**不按战力/终局强度排序**，只按角色列表顺序消耗余额；提示条会显示本次登顶人数与各档位数量。
+
 ## 原版 Reforge Plus 功能（已汉化）
 
 - **重铸任意词条**（含主词条/基础词条）：可随机更换词条种类，也可只重抽数值（1 结晶），结果范围 60%–100%，查看结果后再决定保留或替换。
@@ -37,10 +48,10 @@
 
 ## 安装（Starlit Archive Modloader）
 
-> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.4.0.zip`。
+> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.5.0.zip`。
 
 1. 完全退出游戏和 Modloader。
-2. 把 `ReforgePlus-zh-CN-Modloader-1.4.0.zip` 拖进 Modloader；或解压后覆盖到
+2. 把 `ReforgePlus-zh-CN-Modloader-1.5.0.zip` 拖进 Modloader；或解压后覆盖到
    `文档\Starlit Archive Modloader\Mods\reforge-plus\`。
 3. 在 Modloader 中确认启用该 Mod，点击 **Play with mods**。
 
@@ -49,7 +60,7 @@
 ## 兼容性
 
 - 基于上游 Reforge Plus v1.0.2（`gameVersion: 1.3.0`），已在当前游戏版本与简中语言下测试。
-- 覆盖文件：`equipment.js`、`equipment-advisor.js`、`equipment-inventory.js`、`equipment-reforge.js`。
+- 覆盖文件：`equipment.js`、`equipment-advisor.js`、`equipment-inventory.js`、`equipment-reforge.js`；新增辅助模块 `ui/rp-bulk.js`（终局候选筛选 / 批量一键全满 / 批量登天顶）。
 
 ## 说明
 
