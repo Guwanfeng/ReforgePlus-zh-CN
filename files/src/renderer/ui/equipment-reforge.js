@@ -155,9 +155,9 @@ function quickReforgeCard({ equipment, unit, item, number, onMaxBase, onMaxSpeci
     { label: "基础属性全满", cost: BASE_MAX_COST, focus: "reforge-quick-base", status: baseMaxStatus(equipment, unit, item), action: onMaxBase,
       hint: "4 条基础词条全部刷满（武器与无特性宝石：攻击力、攻速、暴击率、暴击伤害；能力宝石：其能力词条）；不足 3 条词缀时自动补齐。" },
     { label: "特殊属性全开", cost: SPECIAL_MAX_COST, focus: "reforge-quick-special", status: specialMaxStatus(equipment, unit, item), action: onMaxSpecials,
-      hint: "特殊效果补齐到 4 条（专属能力占 1 条），并全部取满值。" },
+      hint: "特殊效果补齐到 4 条（专属能力占 1 条），按全队伤害提升最大来挑选（通常会选「扩展」等），并全部取满值。" },
     { label: "一键全满", cost: PERFECT_MAX_COST, focus: "reforge-quick-all", status: perfectReforgeStatus(equipment, unit, item), action: onMaxAll,
-      hint: "基础属性全满 + 特殊属性开满 4 条并取满值（分开购买需 150 结晶）。" }
+      hint: "基础属性全满 + 特殊属性全开（按全队伤害最优挑选），一起执行。" }
   ];
   for (const entry of entries) {
     const btn = button("", entry.focus, entry.action);

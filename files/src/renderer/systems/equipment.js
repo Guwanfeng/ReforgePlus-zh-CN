@@ -109,7 +109,7 @@ export const buyDestructionProtection=(state,unit,itemId)=>{
 };
 /* ---- One-click reforge: pay a flat crystal cost instead of rolling ---- */
 export const BASE_MAX_COST = 50;
-export const SPECIAL_MAX_COST = 100;
+export const SPECIAL_MAX_COST = 50;
 export const PERFECT_MAX_COST = 100;
 /* The four base stats maxed in place: main affix keeps its stat when legal, then the other three stats. */
 const baseMaxPlan = (item, unit) => {
@@ -142,18 +142,43 @@ const applyBaseMax = (item, plan) => {
   item.unread = false;
 };
 const specialMaxValue = id => round(equipmentSpecialRange(id, 6).max);
-/* Fills the free special slots up to four effects (a signature takes one) and maxes every value. */
-const specialMaxPlan = (item, unit) => {
+/* Picks the free special slots: with a score callback (team damage estimate from the advisor) every combination of new effects is tried and the best one wins; without it the pool order is used. */
+const specialMaxCombos = (list, size) => {
+  if (size <= 0) return [[]];
+  if (list.length < size) return [];
+  const out = [];
+  for (let i = 0; i <= list.length - size; i++) for (const rest of specialMaxCombos(list.slice(i + 1), size - 1)) out.push([list[i], ...rest]);
+  return out;
+};
+const specialMaxPlan = (item, unit, score, placement) => {
   const existing = equipmentSpecialEffects(item), have = existing.map(effect => effect.id);
   const signature = isSignatureItem(item), count = equipmentEffectCount(item);
+  /* Team-wide effects (extend / concentrate) go first so they win ties and lead the fallback order. */
+  const order = id => id === "extend" ? 0 : id === "concentrate" ? 1 : 2;
   const candidates = applicableEquipmentSpecials(item.slot, unit.trait)
-    .filter(id => !have.includes(id) && !(item.slot === "jewel" && signature && signatureRefuses(unit.id, id)));
+    .filter(id => !have.includes(id) && !(item.slot === "jewel" && signature && signatureRefuses(unit.id, id)))
+    .sort((a, b) => order(a) - order(b));
   const need = Math.max(0, EQUIPMENT_MAX_SPECIALS - count);
-  const picked = candidates.slice(0, need);
   const valuesMax = existing.every(effect => Math.abs(Number(effect.value) - specialMaxValue(effect.id)) <= 1e-5) && (!signature || Number(item.signature) >= 1 - 1e-6);
+  const makePick = id => {
+    const parameters = rollSpecialParameters(id, unit, 6, 1, () => 1);
+    if (id === "extend" && placement?.extend) parameters.target = placement.extend;
+    if (id === "concentrate" && placement?.concentrate) parameters.target = placement.concentrate;
+    return {id: id, parameters: parameters};
+  };
+  let picked = candidates.slice(0, need);
+  if (typeof score === "function" && need > 0 && candidates.length > need) {
+    let best = -Infinity;
+    for (const combo of specialMaxCombos(candidates, need)) {
+      const trial = clone(item);
+      applySpecialMax(trial, {picks: combo.map(makePick)}, null);
+      const value = Number(score(trial));
+      if (Number.isFinite(value) && value > best + 1e-12) { best = value; picked = combo; }
+    }
+  }
   return {
-    picks: picked.map(id => ({id: id, parameters: rollSpecialParameters(id, unit, 6, 1, () => 1)})),
-    canFill: count + picked.length >= EQUIPMENT_MAX_SPECIALS,
+    picks: picked.map(makePick),
+    canFill: count + Math.min(need, candidates.length) >= EQUIPMENT_MAX_SPECIALS,
     maxed: count >= EQUIPMENT_MAX_SPECIALS && valuesMax
   };
 };
@@ -210,22 +235,24 @@ export const maximizeBaseReforge = (state, unit, itemId) => {
   applyBaseMax(item, baseMaxPlan(item, unit));
   return {ok: true};
 };
-export const maximizeSpecialReforge = (state, unit, itemId) => {
+export const maximizeSpecialReforge = (state, unit, itemId, {score: score, placement: placement} = {}) => {
   const item = unit && findEquipmentItem(state, unit.id, itemId);
   const {reason: reason} = specialMaxStatus(state, unit, item);
   if (reason) return {ok: false, reason: reason};
   state.reforgeCrystals = equipmentReforgeCrystals(state) - SPECIAL_MAX_COST;
-  applySpecialMax(item, specialMaxPlan(item, unit), state.byUnit[unit.id]);
-  return {ok: true};
+  const plan = specialMaxPlan(item, unit, score, placement);
+  applySpecialMax(item, plan, state.byUnit[unit.id]);
+  return {ok: true, picks: plan.picks.map(pick => pick.id)};
 };
-export const perfectEquipmentReforge = (state, unit, itemId) => {
+export const perfectEquipmentReforge = (state, unit, itemId, {score: score, placement: placement} = {}) => {
   const item = unit && findEquipmentItem(state, unit.id, itemId);
   const {reason: reason} = perfectReforgeStatus(state, unit, item);
   if (reason) return {ok: false, reason: reason};
-  const base = baseMaxPlan(item, unit), specials = specialMaxPlan(item, unit);
   state.reforgeCrystals = equipmentReforgeCrystals(state) - PERFECT_MAX_COST;
+  const base = baseMaxPlan(item, unit);
   applyBaseMax(item, base);
-  applySpecialMax(item, specials, state.byUnit[unit.id]);
-  return {ok: true};
+  const plan = specialMaxPlan(item, unit, score, placement);
+  applySpecialMax(item, plan, state.byUnit[unit.id]);
+  return {ok: true, picks: plan.picks.map(pick => pick.id)};
 };
 export const equipmentSpecialReforgeStatus=(state,unit,item)=>{if(!(unit?.constellation>0)||item?.ownerUnitId!==unit.id||!equipmentReforgeReward(item))return{reason:"ineligible",candidates:[]};const known=new Set(equipmentSpecialEffects(item).map(effect=>effect.id));const candidates=applicableEquipmentSpecials(item.slot,unit.trait).filter(id=>!known.has(id)&&!(item.slot==="jewel"&&isSignatureItem(item)&&signatureRefuses(unit.id,id)));const taken=equipmentEffectCount(item),chance=[.5,.5,.3,.1][taken]??0;const q7=isQ7(item),shielded=!q7&&item.destructionProtection===true,safe=q7||shielded,cost=q7?Q7.specialCost:EQUIPMENT_SPECIAL_REFORGE_COST;const reason=item.locked&&!safe?"locked":item.reforge?.pending?"pending":!candidates.length?"exhausted":!chance?"exhausted":equipmentReforgeCrystals(state)<cost?"empty":null;return{reason:reason,candidates:candidates,chance:chance,nextCount:taken+1,cost:cost,safe:safe,shielded:shielded}};export const reforgeEquipmentSpecial=(state,unit,itemId,{random:random=Math.random}={})=>{const item=unit&&findEquipmentItem(state,unit.id,itemId);const{reason:reason,candidates:candidates,chance:chance,cost:cost,safe:safe}=equipmentSpecialReforgeStatus(state,unit,item);if(reason)return{ok:false,reason:reason};const owner=state.byUnit[unit.id],equipped=owner.equipped[item.slot]===itemId;state.reforgeCrystals=equipmentReforgeCrystals(state)-cost;delete item.destructionProtection;if(random()>=chance+.1){if(safe)return{ok:true,destroyed:false,failed:true,equipped:equipped};owner.items=owner.items.filter(entry=>entry.instanceId!==itemId);owner.inbox=owner.inbox.filter(entry=>entry.instanceId!==itemId);for(const selection of[owner.equipped,owner.pending,...owner.sets||[]]){if(selection)for(const slot of EQUIPMENT_SLOTS)if(selection[slot]===itemId)selection[slot]=null}drainEquipmentInbox(state,unit.id);return{ok:true,destroyed:true,equipped:equipped}}const id=pick(candidates,random),parameters=rollSpecialParameters(id,unit,6,1,random);if(!item.specialEffect){item.specialEffect=id;item.effectParameters=parameters}else if(!item.secondSpecialEffect){item.secondSpecialEffect=id;item.secondEffectParameters=parameters}else(item.extraSpecialEffects||=[]).push({id:id,...parameters});if(!owner.seenSpecials.includes(id))owner.seenSpecials.push(id);item.unread=false;return{ok:true,destroyed:false,equipped:equipped,effect:{id:id,...parameters}}};export const q7Status=(state,unit,itemId)=>{const item=unit&&findEquipmentItem(state.equipment,unit.id,itemId),stock=equipmentReforgeCrystals(state.equipment);const left=Q7.sure-q7Fails(item);const reason=!isQ7Open(state)?"closed":isQ7(item)?"done":!(unit?.constellation>0)||!equipmentReforgeReward(item)?"ineligible":stock<Q7.cost?"empty":null;return{item:item,stock:stock,fails:q7Fails(item),left:left,reason:reason}};export function firstQ7Candidate(state,rankOf=()=>0){let best=null,score=[];for(const[id,owner]of Object.entries(state.equipment?.byUnit||{})){if(!(state.units?.[id]?.constellation>0))continue;const worn=Object.values(owner.equipped||{}),rank=Number(rankOf(id))||0;for(const item of owner.items){if(isQ7(item)||!equipmentReforgeReward(item))continue;const next=[(worn.includes(item.instanceId)?2:0)+(isSignatureItem(item)?1:0),-rank,item.slot==="weapon"?1:0];const at=next.findIndex((value,i)=>value!==score[i]);if(!best||at>=0&&next[at]>score[at]){best={unitId:id,itemId:item.instanceId};score=next}}}return best}export const challengeQ7=(state,unit,itemId,{random:random=Math.random}={})=>{const{item:item,reason:reason,left:left}=q7Status(state,unit,itemId);if(reason)return{ok:false,reason:reason};state.equipment.reforgeCrystals=equipmentReforgeCrystals(state.equipment)-Q7.cost;item.unread=false;const equipped=state.equipment.byUnit[String(unit.id)]?.equipped?.[item.slot]===itemId;if(left>1&&random()>=Q7.chance){item.q7Fails=q7Fails(item)+1;return{ok:true,success:false,fails:item.q7Fails,equipped:equipped}}delete item.q7Fails;item.q7=true;return{ok:true,success:true,fails:0,equipped:equipped}};
