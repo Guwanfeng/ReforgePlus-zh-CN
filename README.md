@@ -27,6 +27,8 @@
 
 ## 安装（Starlit Archive Modloader）
 
+> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.1.0.zip`。
+
 1. 完全退出游戏和 Modloader。
 2. 把 `ReforgePlus-zh-CN-Modloader-1.1.0.zip` 拖进 Modloader；或解压后覆盖到
    `文档\Starlit Archive Modloader\Mods\reforge-plus\`。
