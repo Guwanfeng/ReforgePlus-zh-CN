@@ -2,8 +2,11 @@ import{createNameSearch}from"./name-search.js";import{cjkFont}from"../core/i18n.
 const rpReforgeButton=button("eq-bulk rp-one","终局一键全满",()=>{void onRpReforgeClick()});
 const rpZenithButton=button("eq-bulk rp-one","一键登天顶",()=>{onRpZenithClick()});
 top.append(rpReforgeButton,rpZenithButton);
-tip(rpReforgeButton,"终局一键全满","只重铸每个角色武器 / 宝石中当前最可能成为终局装备的那一件，使用本 Mod 的一键全满（100 结晶/件）。","角色有专属装备但还没刷到专属时，该部位的无专属 Q6 会跳过，等拿到专属再重铸。","点击后需要再点一次确认。");
-tip(rpZenithButton,"一键登天顶","按当前天顶之露余额，把所有符合条件的角色依次登上天顶（不按战力排序）。","需要天顶已解锁（通关挑战第 30 关）、对应档位已开放、角色已拥有且该档位露水余额 > 0。");
+// tips is declared later in this module; register the tooltips after module evaluation (avoids the TDZ crash).
+queueMicrotask(()=>{try{
+ tip(rpReforgeButton,"终局一键全满","只重铸每个角色武器 / 宝石中当前最可能成为终局装备的那一件，使用本 Mod 的一键全满（100 结晶/件）。","角色有专属装备但还没刷到专属时，该部位的无专属 Q6 会跳过，等拿到专属再重铸。","点击后需要再点一次确认。");
+ tip(rpZenithButton,"一键登天顶","按当前天顶之露余额，把所有符合条件的角色依次登上天顶（不按战力排序）。","需要天顶已解锁（通关挑战第 30 关）、对应档位已开放、角色已拥有且该档位露水余额 > 0。");
+}catch{}});
 let rpBusy=false,rpArmed=false,rpArmTimer=0;
 const RP_REFORGE_IDLE="终局一键全满";
 function rpResetArm(){rpArmed=false;clearTimeout(rpArmTimer);rpArmTimer=0;if(!rpBusy)rpReforgeButton.textContent=RP_REFORGE_IDLE}

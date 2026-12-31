@@ -28,7 +28,7 @@
 - 手动重抽基础词条同样允许重复（与原版 Mod 一致）；用「基础属性全满」可以随时把现有组合改成伤害最优并全部刷满。
 - 一键重铸完成后，提示条会列出本次新追加的特殊效果名称。
 
-### 装备界面批量按钮（v1.5.0 新增）
+### 装备界面批量按钮（v1.5.0 新增，v1.5.1 修复）
 
 装备界面（点「装备」/ Armory 打开）顶栏多了两个按钮：
 
@@ -39,6 +39,8 @@
   - 第一次点击会显示将重铸多少件、最多消耗多少结晶，**再点一次确认**；重铸完成后提示条会汇总：已全满件数 / 消耗结晶 / 已满 / 待处理 / 特效不足 / 跳过的无专属部位 / 结晶不足剩余件数。
 - **一键登天顶**：按当前天顶之露余额，把所有符合条件的角色依次登上天顶——对应档位已开放（先 C 满 10 人开 UC，以此类推）、角色已拥有且该档位天顶之露 > 0，就会逐个消耗露水登顶，直到露水用完或没有可登的角色。**不按战力/终局强度排序**，只按角色列表顺序消耗余额；提示条会显示本次登顶人数与各档位数量。
 
+> **v1.5.1 修复**：修复安装后游戏启动报错 `Cannot access 'tips' before initialization`（顶栏悬停提示的注册时机过早），并保留原有按钮功能。
+
 ## 原版 Reforge Plus 功能（已汉化）
 
 - **重铸任意词条**（含主词条/基础词条）：可随机更换词条种类，也可只重抽数值（1 结晶），结果范围 60%–100%，查看结果后再决定保留或替换。
@@ -48,10 +50,10 @@
 
 ## 安装（Starlit Archive Modloader）
 
-> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.5.0.zip`。
+> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.5.1.zip`。
 
 1. 完全退出游戏和 Modloader。
-2. 把 `ReforgePlus-zh-CN-Modloader-1.5.0.zip` 拖进 Modloader；或解压后覆盖到
+2. 把 `ReforgePlus-zh-CN-Modloader-1.5.1.zip` 拖进 Modloader；或解压后覆盖到
    `文档\Starlit Archive Modloader\Mods\reforge-plus\`。
 3. 在 Modloader 中确认启用该 Mod，点击 **Play with mods**。
 

@@ -1,5 +1,15 @@
 # 更新日志
 
+## v1.5.1（2026-12-31）
+
+### 修复
+
+- 修复安装后游戏启动时报错 `Cannot access 'tips' before initialization`（装备界面顶栏两个新按钮的悬停提示在模块初始化阶段提前调用了 `tip()`，此时文件的 `tips` 表尚未初始化）。改为等模块初始化完成后再注册提示；按钮功能不变。
+
+### 打包
+
+- `ReforgePlus-zh-CN-Modloader-1.5.1.zip`：Modloader 安装包（根目录 `reforge-plus/`）。
+
 ## v1.5.0（2026-12-31）
 
 ### 新增
