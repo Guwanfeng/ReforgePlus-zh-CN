@@ -1,0 +1,54 @@
+/* Reforge Plus */
+#equipment-inventory {
+  & .rp-effects { display: grid; gap: calc(6 * var(--k)); }
+  & .rp-effects-title { color: #cfbd98; font-size: var(--fs-xs); line-height: 1.4; }
+  & .rp-effect { display: grid; grid-template-columns: calc(40 * var(--k)) minmax(0, 1fr); gap: calc(4 * var(--k)) calc(9 * var(--k)); align-items: center;
+    width: 100%; padding: calc(7 * var(--k)) calc(9 * var(--k)); border: 1px solid #7c725060; border-left: calc(3 * var(--k)) solid #7c725060; border-radius: 0;
+    background: #0e141c; color: #e6ddc8; text-align: left; font: inherit; }
+  & button.rp-effect:hover { border-color: #ffe7a3; background: #1f2224; }
+  & .rp-effect.is-on { border-color: #ffdd83; background: #3a2f1a; }
+  & .rp-effect-art { position: relative; display: grid; place-items: center; overflow: hidden; width: calc(40 * var(--k)); height: calc(30 * var(--k)); }
+  & .rp-effect-art img { max-width: none; }
+  & .rp-effect-art > img { width: calc(28 * var(--k)); height: calc(28 * var(--k)); object-fit: contain; }
+  & .rp-effect-art .sig-eyes { position: absolute; inset: 0; }
+  & .rp-effect-words { display: grid; gap: calc(2 * var(--k)); min-width: 0; }
+  & .rp-effect-words strong { color: #ffe4a0; font-size: var(--fs-s); line-height: 1.3; }
+  & .rp-effect-words small { color: #bdb6a4; font-size: var(--fs-xs); line-height: 1.4; }
+  & .rp-range { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(calc(30 * var(--k)), 1fr) auto; align-items: center; gap: calc(9 * var(--k)); }
+  & .rp-range b { color: #ffd76e; font: 600 calc(17 * var(--k))/1 var(--num); white-space: nowrap; }
+  & .rp-range b em { margin-left: calc(5 * var(--k)); color: #ffe597; font: 700 var(--fs-xs)/1 var(--ui-font); }
+  & .rp-range > small { color: #a7a08f; font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  & .rp-bar { height: calc(6 * var(--k)); background: #ffffff1c; }
+  & .rp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #b57f1d, #ffd76e); }
+  & .rp-choice-text { color: #cfd8d4; font-size: var(--fs-xs); line-height: 1.4; }
+  &#equipment-inventory#equipment-inventory .eq-reforge-special-card .rp-protect:not(.is-active) { border-color: #fff; background: linear-gradient(90deg, #ffc2d1, #ffd9b8, #fff2b8, #c9f5cf, #b8ecf7, #c5d3ff, #e5c8ff, #ffc2d1) 0 0 / 200% 100%; color: #1f1b3a; text-shadow: none; animation: rp-rainbow 5s linear infinite; }
+  &#equipment-inventory#equipment-inventory .eq-reforge-special-card .rp-protect:not(.is-active):hover:not(:disabled) { background: linear-gradient(90deg, #ffc2d1, #ffd9b8, #fff2b8, #c9f5cf, #b8ecf7, #c5d3ff, #e5c8ff, #ffc2d1) 0 0 / 200% 100%; color: #1f1b3a; filter: brightness(1.06); box-shadow: 0 0 14px #ffffff66; }
+  &#equipment-inventory#equipment-inventory .eq-reforge-special-card .rp-protect.is-active { position: relative; isolation: isolate; overflow: visible; border-color: transparent; background: none; box-shadow: none; color: #fff; text-shadow: none; opacity: 1; cursor: default; }
+  &#equipment-inventory#equipment-inventory .eq-reforge-special-card .rp-protect.is-active .rp-protect-text { background: linear-gradient(90deg, #ffc2d1, #ffd9b8, #fff2b8, #c9f5cf, #b8ecf7, #c5d3ff, #e5c8ff, #ffc2d1) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: rp-rainbow 5s linear infinite; }
+  &#equipment-inventory#equipment-inventory .eq-reforge-special-card .rp-protect.is-active::before { content: ""; position: absolute; inset: calc(-3 * var(--k)); z-index: -2; background: linear-gradient(90deg, #ffc2d1, #ffd9b8, #fff2b8, #c9f5cf, #b8ecf7, #c5d3ff, #e5c8ff, #ffc2d1) 0 0 / 200% 100%; filter: blur(calc(6 * var(--k))) saturate(1.7); animation: rp-rainbow 5s linear infinite, rp-glow 2.4s ease-in-out infinite; pointer-events: none; }
+  &#equipment-inventory#equipment-inventory .eq-reforge-special-card .rp-protect.is-active::after { content: ""; position: absolute; inset: -1px; z-index: -1; border: 2px solid transparent; background: linear-gradient(#17203a, #17203a) padding-box, linear-gradient(90deg, #ffc2d1, #ffd9b8, #fff2b8, #c9f5cf, #b8ecf7, #c5d3ff, #e5c8ff, #ffc2d1) 0 0 / 200% 100% border-box; animation: rp-ring 5s linear infinite; pointer-events: none; }
+  & .eq-reforge-outcome.is-shielded { color: #97f0d7; background: #3fc8a914; }
+  & .eq-reforge-warning.is-shielded { border-left-color: #7ee3c9; color: #bfe9dc; }
+}
+/* One full pass of the colours, left to right, with no visible jump. */
+@keyframes rp-rainbow { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@keyframes rp-ring { from { background-position: 0 0, 200% 0; } to { background-position: 0 0, 0 0; } }
+@keyframes rp-glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #equipment-inventory .rp-protect, #equipment-inventory .rp-protect::before, #equipment-inventory .rp-protect::after, #equipment-inventory .rp-protect-text { animation: none !important; } }
+
+/* One-click reforge card (Chinese enhanced build) */
+#equipment-inventory {
+  & .rp-quick { display: grid; gap: calc(7 * var(--k)); margin-top: calc(12 * var(--k)); padding: calc(10 * var(--k));
+    border: 1px solid #d6b56e66; background: radial-gradient(ellipse at 0 0, #ffd98a1f, transparent 70%), #1b1a14;
+    box-shadow: inset 0 2px #ffd98a; }
+  & .rp-quick-head > small { margin-left: auto; color: #cbbd96; font-size: var(--fs-xs); }
+  & .rp-quick-grid { display: grid; gap: calc(6 * var(--k)); }
+  & .rp-quick-btn { display: grid; gap: calc(2 * var(--k)); width: 100%; padding: calc(8 * var(--k)) calc(10 * var(--k));
+    border: 1px solid #c9a85f; background: linear-gradient(180deg, #3b3320, #252014); color: #ffe9b8; text-align: left; font: inherit; cursor: pointer; }
+  & .rp-quick-btn:hover:not(:disabled) { border-color: #ffe7a3; background: linear-gradient(180deg, #514426, #2f2819); }
+  & .rp-quick-btn:disabled { opacity: .45; cursor: not-allowed; }
+  & .rp-quick-label { display: flex; align-items: baseline; justify-content: space-between; gap: calc(8 * var(--k)); }
+  & .rp-quick-label strong { font-size: var(--fs-s); color: #ffe4a0; }
+  & .rp-quick-cost { color: #ffd76e; font: 600 var(--fs-xs)/1.2 var(--num); white-space: nowrap; }
+  & .rp-quick-desc { color: #cbbd96; font-size: var(--fs-xs); line-height: 1.35; }
+}
