@@ -259,19 +259,40 @@ const reforgeKey = item => JSON.stringify([
   isSignatureItem(item) ? Number(item.signature) : null
 ]);
 const applyReforgePlan = (item, plan, owner) => { applyBaseMax(item, plan.base); applySpecialMax(item, plan.specials, owner); };
-/* Base stats and special effects influence each other's score, so the full reforge alternates both optimisations until the item stops changing. */
+/* Base stats and special effects influence each other's score, so the full reforge alternates both optimisations until the item stops changing. The alternation can bounce between two states (each is locally best for the other's current choice); tracking the visited states and keeping the best-scoring state of such a loop makes repeated calls land on the same result instead of re-charging forever. */
 const perfectReforgePlan = (item, unit, score, placement) => {
-  let base = baseMaxPlan(item, unit, score), specials = specialMaxPlan(item, unit, score, placement);
+  const base = baseMaxPlan(item, unit, score), specials = specialMaxPlan(item, unit, score, placement);
   if (!base || typeof score !== "function") return {base: base, specials: specials};
   const build = (basePlan, specialPlan) => { const trial = clone(item); applyReforgePlan(trial, {base: basePlan, specials: specialPlan}, null); return trial; };
-  for (let round = 0; round < 4; round++) {
-    const trial = build(base, specials);
+  const stateOf = (basePlan, specialPlan) => {
+    const trial = build(basePlan, specialPlan);
+    const value = Number(score(trial));
+    return {base: basePlan, specials: specialPlan, key: reforgeKey(trial), score: Number.isFinite(value) ? value : -Infinity};
+  };
+  const bestOf = list => {
+    let best = list[0];
+    for (const entry of list) {
+      if (entry.score > best.score + 1e-12 || (Math.abs(entry.score - best.score) <= 1e-12 && entry.key < best.key)) best = entry;
+    }
+    return best;
+  };
+  const seen = new Map(), states = [];
+  let curBase = base, curSpecials = specials;
+  for (let round = 0; round < 12; round++) {
+    const current = stateOf(curBase, curSpecials);
+    if (seen.has(current.key)) {
+      const best = bestOf(states.slice(seen.get(current.key)));
+      return {base: best.base, specials: best.specials};
+    }
+    seen.set(current.key, states.length);
+    states.push(current);
+    const trial = build(curBase, curSpecials);
     const nextBase = baseMaxPlan(trial, unit, score), nextSpecials = specialMaxPlan(trial, unit, score, placement);
-    const stable = reforgeKey(build(nextBase, nextSpecials)) === reforgeKey(trial);
-    base = nextBase; specials = nextSpecials;
-    if (stable) break;
+    if (reforgeKey(build(nextBase, nextSpecials)) === current.key) return {base: curBase, specials: curSpecials};
+    curBase = nextBase; curSpecials = nextSpecials;
   }
-  return {base: base, specials: specials};
+  const best = bestOf(states);
+  return {base: best.base, specials: best.specials};
 };
 export const baseMaxStatus = (state, unit, item, {score: score} = {}) => {
   const cost = BASE_MAX_COST;
@@ -291,11 +312,11 @@ export const specialMaxStatus = (state, unit, item, {score: score} = {}) => {
   if (plan.maxed) return {reason: "maxed", cost: cost};
   return {reason: equipmentReforgeCrystals(state) < cost ? "empty" : null, cost: cost};
 };
-export const perfectReforgeStatus = (state, unit, item, {score: score} = {}) => {
+export const perfectReforgeStatus = (state, unit, item, {score: score, placement: placement} = {}) => {
   const cost = PERFECT_MAX_COST;
   if (!(unit?.constellation > 0) || item?.ownerUnitId !== unit.id || !equipmentReforgeReward(item)) return {reason: "ineligible", cost: cost};
   if (item.reforge?.pending) return {reason: "pending", cost: cost};
-  const plan = perfectReforgePlan(item, unit, score);
+  const plan = perfectReforgePlan(item, unit, score, placement);
   if (!plan.base) return {reason: "ineligible", cost: cost};
   if (!plan.specials.canFill) return {reason: "exhausted", cost: cost};
   const trial = clone(item);
@@ -323,11 +344,14 @@ export const maximizeSpecialReforge = (state, unit, itemId, {score: score, place
 };
 export const perfectEquipmentReforge = (state, unit, itemId, {score: score, placement: placement} = {}) => {
   const item = unit && findEquipmentItem(state, unit.id, itemId);
-  const {reason: reason} = perfectReforgeStatus(state, unit, item, {score: score});
+  const {reason: reason} = perfectReforgeStatus(state, unit, item, {score: score, placement: placement});
   if (reason) return {ok: false, reason: reason};
   const plan = perfectReforgePlan(item, unit, score, placement);
   const before = new Set(equipmentSpecialEffects(item).map(effect => effect.id));
   const afterIds = plan.specials.effects.map(effect => effect.id);
+  const trial = clone(item);
+  applyReforgePlan(trial, plan, null);
+  if (reforgeKey(trial) === reforgeKey(item)) return {ok: false, reason: "maxed"};
   state.reforgeCrystals = equipmentReforgeCrystals(state) - PERFECT_MAX_COST;
   applyReforgePlan(item, plan, state.byUnit[unit.id]);
   return {
