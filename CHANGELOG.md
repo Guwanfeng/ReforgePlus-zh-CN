@@ -1,5 +1,16 @@
 # 更新日志
 
+## v1.6.1（2027-01-01）
+
+### 适配
+
+- 适配游戏 **1.3.1**（`gameVersion: 1.3.1`）。游戏 1.3.1 未改动本 Mod 覆盖的装备相关文件（`equipment.js`、`equipment-advisor.js`、`equipment-inventory.js`、`equipment-reforge.js`），功能无需调整，仅更新版本号与兼容版本。
+
+### 打包
+
+- `ReforgePlus-zh-CN-Modloader-1.6.1.zip`：Modloader 安装包（根目录 `reforge-plus/`）。
+
+
 ## v1.6.0（2027-01-01）
 
 ### 新增

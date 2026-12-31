@@ -49,6 +49,8 @@
 > **v1.5.2 修复**：修复「一键全满 / 终局一键全满」重复扣费、点不满的问题（基础词条与特殊效果交替优化时会在几个状态间循环震荡，每次点击都判定可重铸并再扣 100 结晶）。现在遇到循环会取其中得分最高的状态，已满后再点不会扣费；状态检查与执行也统一传入扩展/集中目标方向。
 >
 > **v1.6.0 更新**：新增「终局一键Q7」（仅终局候选，9000 结晶/件，必成，保留专属与特殊效果）；「终局一键全满」在 Q7 解锁后对未 Q7 的终局候选先锻造 Q7 并同时全满，合计 1000 结晶/件（已 Q7 的只做全满 100 结晶/件）。
+>
+> **v1.6.1 适配**：适配游戏 1.3.1（更新兼容版本号，功能无改动；游戏 1.3.1 未改动本 Mod 覆盖的装备相关文件）。
 
 ## 原版 Reforge Plus 功能（已汉化）
 
@@ -59,10 +61,10 @@
 
 ## 安装（Starlit Archive Modloader）
 
-> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.6.0.zip`。
+> 下载：[Releases](https://github.com/Guwanfeng/ReforgePlus-zh-CN/releases/latest) 中的 `ReforgePlus-zh-CN-Modloader-1.6.1.zip`。
 
 1. 完全退出游戏和 Modloader。
-2. 把 `ReforgePlus-zh-CN-Modloader-1.6.0.zip` 拖进 Modloader；或解压后覆盖到
+2. 把 `ReforgePlus-zh-CN-Modloader-1.6.1.zip` 拖进 Modloader；或解压后覆盖到
    `文档\Starlit Archive Modloader\Mods\reforge-plus\`。
 3. 在 Modloader 中确认启用该 Mod，点击 **Play with mods**。
 
@@ -70,7 +72,7 @@
 
 ## 兼容性
 
-- 基于上游 Reforge Plus v1.0.2（`gameVersion: 1.3.0`），已在当前游戏版本与简中语言下测试。
+- 基于上游 Reforge Plus v1.0.2（`gameVersion: 1.3.1`），已在当前游戏版本（1.3.1）与简中语言下测试。
 - 覆盖文件：`equipment.js`、`equipment-advisor.js`、`equipment-inventory.js`、`equipment-reforge.js`；新增辅助模块 `ui/rp-bulk.js`（终局候选筛选 / 批量一键全满 / 批量登天顶）。
 
 ## 说明
